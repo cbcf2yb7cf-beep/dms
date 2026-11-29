@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blockReferences, isDoc, outline, plainText, sermonTemplate, wordCount, type JSONNode } from "./content";
+import { blockReferences, hasText, isDoc, outline, outlineFromHeadings, plainText, sermonTemplate, wordCount, type JSONNode } from "./content";
 
 const doc: JSONNode = {
   type: "doc",
@@ -48,5 +48,22 @@ describe("Inhalt auswerten", () => {
     expect(isDoc(doc)).toBe(true);
     expect(isDoc({ type: "paragraph" })).toBe(false);
     expect(isDoc(null)).toBe(false);
+  });
+
+  it("outlineFromHeadings macht aus Überschriften eine eingerückte, nummerierte Liste", () => {
+    const h = (level: number, text: string): JSONNode => ({ type: "heading", attrs: { level }, content: [{ type: "text", text }] });
+    const src: JSONNode = { type: "doc", content: [h(2, "Einleitung"), h(2, "Hauptteil"), h(3, "Glaube"), h(4, "Beispiel"), h(3, "Werke"), h(2, ""), h(2, "Schluss")] };
+    const out = outlineFromHeadings(src);
+    expect(plainText(out).split("\n").filter(Boolean)).toEqual(["Einleitung", "Hauptteil", "Glaube", "Beispiel", "Werke", "Schluss"]);
+    const top = out.content![0];
+    expect(top.type).toBe("orderedList");
+    expect(top.content).toHaveLength(3);
+    const haupt = top.content![1];
+    expect(haupt.content![1].type).toBe("orderedList");
+    expect(haupt.content![1].content).toHaveLength(2);
+    expect(haupt.content![1].content![0].content![1].content![0].content![0].content![0].text).toBe("Beispiel");
+    expect(outlineFromHeadings({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "ohne" }] }] })).toEqual({ type: "doc", content: [{ type: "paragraph" }] });
+    expect(hasText(out)).toBe(true);
+    expect(hasText({ type: "doc", content: [{ type: "paragraph" }] })).toBe(false);
   });
 });

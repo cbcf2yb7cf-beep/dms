@@ -96,17 +96,24 @@ export const Note = Node.create({
   },
 });
 
-export const extensions = [
-  StarterKit.configure({
-    heading: { levels: [2, 3, 4] },
-    code: false,
-    codeBlock: false,
-    link: { openOnClick: false, autolink: true, defaultProtocol: "https" },
-  }),
-  Highlight,
-  BibleBlock,
-  Note,
-  Placeholder.configure({
-    placeholder: ({ node }) => (node.type.name === "heading" ? "Überschrift" : "Schreiben … (Überschriften erscheinen links in der Gliederung)"),
-  }),
-];
+function makeExtensions(placeholder: string) {
+  return [
+    StarterKit.configure({
+      heading: { levels: [2, 3, 4] },
+      code: false,
+      codeBlock: false,
+      link: { openOnClick: false, autolink: true, defaultProtocol: "https" },
+    }),
+    Highlight,
+    BibleBlock,
+    Note,
+    Placeholder.configure({
+      placeholder: ({ node }) => (node.type.name === "heading" ? "Überschrift" : placeholder),
+    }),
+  ];
+}
+
+export const extensions = makeExtensions("Schreiben … (Überschriften erscheinen links)");
+
+/** Eigene Gliederung: gleiche Bausteine wie das Manuskript, anderer Hinweistext. */
+export const outlineExtensions = makeExtensions("Gliederung … „1. “ startet eine nummerierte Liste, Tab rückt ein, ⇧Tab zurück");

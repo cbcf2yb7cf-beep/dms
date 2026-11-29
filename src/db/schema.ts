@@ -47,6 +47,9 @@ export const documents = sqliteTable("documents", {
   summary: text("summary").notNull().default(""),
   contentJson: text("content_json").notNull(),
   plainText: text("plain_text").notNull().default(""),
+  /** Eigene Gliederung (Tiptap-JSON), '' = keine. */
+  outlineJson: text("outline_json").notNull().default(""),
+  outlineText: text("outline_text").notNull().default(""),
   wordCount: integer("word_count").notNull().default(0),
   favorite: integer("favorite", { mode: "boolean" }).notNull().default(false),
   archivedAt: integer("archived_at", { mode: "timestamp_ms" }),
@@ -61,6 +64,7 @@ export const documentVersions = sqliteTable("document_versions", {
   documentId: text("document_id").notNull(),
   title: text("title").notNull(),
   contentJson: text("content_json").notNull(),
+  outlineJson: text("outline_json").notNull().default(""),
   wordCount: integer("word_count").notNull().default(0),
   reason: text("reason", { enum: ["auto", "manuell", "wiederhergestellt"] }).notNull(),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),

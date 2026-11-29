@@ -22,6 +22,7 @@ export default async function DocumentPage({ params }: { params: Promise<{ id: s
         id: doc.id,
         title: doc.title,
         contentJson: doc.contentJson,
+        outlineJson: doc.outlineJson,
         type: doc.type,
         status: doc.status,
         heldOn: doc.heldOn,

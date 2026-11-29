@@ -63,6 +63,12 @@ export default async function VersionsPage({ params, searchParams }: { params: P
               </div>
               <h3 className="font-serif text-3xl font-semibold">{selected.title || "Ohne Titel"}</h3>
               <div className="font-serif text-[18px] leading-relaxed whitespace-pre-line text-ink-2">{plainText(JSON.parse(selected.contentJson) as JSONNode)}</div>
+              {selected.outlineJson && plainText(JSON.parse(selected.outlineJson) as JSONNode) && (
+                <div className="flex flex-col gap-2 border-t border-border pt-4">
+                  <h4 className="eyebrow">Gliederung</h4>
+                  <div className="leading-relaxed whitespace-pre-line text-ink-2">{plainText(JSON.parse(selected.outlineJson) as JSONNode).replace(/\n{2,}/g, "\n")}</div>
+                </div>
+              )}
             </section>
           )}
         </div>

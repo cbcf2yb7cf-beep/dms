@@ -9,7 +9,9 @@ import {
   ArrowLeft,
   BookmarkPlus,
   Copy,
+  FileText,
   History,
+  ListTree,
   PanelRightClose,
   PanelRightOpen,
   Presentation,
@@ -19,19 +21,21 @@ import {
   Trash2,
 } from "lucide-react";
 import type { DocStatus, DocType } from "@/db/schema";
-import { outline as getOutline, plainText, wordCount, type JSONNode } from "@/lib/content";
+import { EMPTY_DOC, hasText, outline as getOutline, outlineFromHeadings, plainText, wordCount, type JSONNode } from "@/lib/content";
 import { STATUS_OPTIONS, TYPE_LABELS, TYPE_OPTIONS } from "@/lib/doc-meta";
 import { formatRef, parseRef } from "@/lib/bible/refs";
 import { duplicate, toggleArchive, trashDocument } from "@/lib/actions/documents";
 import { presentationFromDocument } from "@/lib/actions/presentations";
 import { TagInput } from "@/components/tag-input";
-import { extensions } from "./extensions";
+import { extensions, outlineExtensions } from "./extensions";
 import { Toolbar } from "./toolbar";
 
 export type EditorDoc = {
   id: string;
   title: string;
   contentJson: string;
+  /** Eigene Gliederung (Tiptap-JSON), '' = noch keine. */
+  outlineJson: string;
   type: DocType;
   status: DocStatus;
   heldOn: string | null;
@@ -51,7 +55,7 @@ export type EditorDoc = {
 
 export type Facets = { topics: string[]; tags: string[]; series: string[]; occasions: string[]; places: string[] };
 
-type Meta = Omit<EditorDoc, "id" | "contentJson" | "refs" | "updatedAt" | "archived" | "files">;
+type Meta = Omit<EditorDoc, "id" | "contentJson" | "outlineJson" | "refs" | "updatedAt" | "archived" | "files">;
 type SaveState = { kind: "saved"; at: number } | { kind: "dirty" } | { kind: "saving" } | { kind: "error"; message: string } | { kind: "conflict"; serverAt: number };
 
 const AUTOSAVE_MS = 1500;
@@ -75,6 +79,7 @@ export function DocumentEditor({ doc, facets }: { doc: EditorDoc; facets: Facets
   const [refs, setRefs] = useState(doc.refs);
   const [state, setState] = useState<SaveState>({ kind: "saved", at: doc.updatedAt });
   const [metaOpen, setMetaOpen] = useState<boolean | null>(null); // null = Standard nach Bildschirmbreite
+  const [view, setView] = useState<"manuskript" | "gliederung">("manuskript");
 
   const metaRef = useRef(meta);
   const baseRef = useRef(doc.updatedAt);
@@ -99,14 +104,23 @@ export function DocumentEditor({ doc, facets }: { doc: EditorDoc; facets: Facets
     onUpdate: () => markDirty(),
   });
 
+  // Eigene Gliederung – eigener Editor, wird mit dem Dokument zusammen gespeichert.
+  const outlineEditor = useEditor({
+    extensions: outlineExtensions,
+    content: doc.outlineJson ? (JSON.parse(doc.outlineJson) as JSONNode) : EMPTY_DOC,
+    immediatelyRender: false,
+    editorProps: { attributes: { class: "manuscript outline-doc min-h-[50vh] pb-24", "aria-label": "Gliederung" } },
+    onUpdate: () => markDirty(),
+  });
+
   const payload = useCallback(
     (manualVersion = false, force = false) =>
       JSON.stringify({
         baseUpdatedAt: force ? Number.MAX_SAFE_INTEGER : baseRef.current,
         manualVersion,
-        input: { ...metaRef.current, content: editor?.getJSON() },
+        input: { ...metaRef.current, content: editor?.getJSON(), outline: outlineEditor?.getJSON() },
       }),
-    [editor],
+    [editor, outlineEditor],
   );
 
   /** Speichert sofort. true = gespeichert. Läuft nie doppelt. */
@@ -226,7 +240,18 @@ export function DocumentEditor({ doc, facets }: { doc: EditorDoc; facets: Facets
     },
   }) ?? { outline: [], words: 0 };
 
+  const outlineEmpty =
+    useEditorState({ editor: outlineEditor, selector: ({ editor: e }) => !e || !hasText(e.getJSON() as JSONNode) }) ?? true;
+
+  /** Überschriften des Manuskripts als Startpunkt in die (leere) Gliederung übernehmen. */
+  const seedOutline = () => {
+    if (!editor || !outlineEditor) return;
+    outlineEditor.chain().setContent(outlineFromHeadings(editor.getJSON() as JSONNode)).focus("end").run();
+    markDirty();
+  };
+
   const jumpTo = (index: number) => {
+    setView("manuskript");
     const el = editor?.view.dom.querySelectorAll("h2, h3, h4")[index];
     el?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
@@ -314,11 +339,11 @@ export function DocumentEditor({ doc, facets }: { doc: EditorDoc; facets: Facets
 
       <div className="flex flex-1 flex-wrap">
         {/* Gliederung + Bibelstellen */}
-        <nav aria-label="Gliederung" className="hidden w-60 shrink-0 flex-col gap-6 border-r border-border px-5 py-8 lg:flex print:hidden">
+        <nav aria-label="Überschriften und Bibelstellen" className="hidden w-60 shrink-0 flex-col gap-6 border-r border-border px-5 py-8 lg:flex print:hidden">
           <div className="sticky top-24 flex max-h-[calc(100dvh-8rem)] flex-col gap-6 overflow-y-auto">
             <section className="flex flex-col gap-1">
-              <h2 className="eyebrow mb-2">Gliederung</h2>
-              {live.outline.length === 0 && <p className="text-sm text-muted">Überschriften erscheinen hier.</p>}
+              <h2 className="eyebrow mb-2">Überschriften</h2>
+              {live.outline.length === 0 && <p className="text-sm text-muted">Überschriften aus dem Manuskript erscheinen hier.</p>}
               {live.outline.map((item) => (
                 <button
                   key={item.index}
@@ -346,7 +371,18 @@ export function DocumentEditor({ doc, facets }: { doc: EditorDoc; facets: Facets
         {/* Manuskript */}
         <main className="min-w-0 flex-[999_1_480px] px-5 py-8 sm:px-10 lg:px-14">
           <div className="mx-auto flex max-w-[720px] flex-col gap-5">
-            <div className="z-10 -mx-2 md:sticky md:top-16 bg-bg/95 px-2 py-1 backdrop-blur print:hidden">{editor && <Toolbar editor={editor} />}</div>
+            <div className="z-10 -mx-2 flex flex-col gap-2 md:sticky md:top-16 bg-bg/95 px-2 py-1 backdrop-blur print:hidden">
+              <div role="tablist" aria-label="Ansicht" className="flex w-fit gap-1 rounded-xl border border-border bg-surface p-1">
+                <ViewTab active={view === "manuskript"} onClick={() => setView("manuskript")}>
+                  <FileText className="size-4" aria-hidden="true" /> Manuskript
+                </ViewTab>
+                <ViewTab active={view === "gliederung"} onClick={() => setView("gliederung")}>
+                  <ListTree className="size-4" aria-hidden="true" /> Gliederung
+                  {!outlineEmpty && <span className="size-1.5 rounded-full bg-accent" aria-hidden="true" />}
+                </ViewTab>
+              </div>
+              {view === "manuskript" ? editor && <Toolbar key="m" editor={editor} /> : outlineEditor && <Toolbar key="g" editor={outlineEditor} />}
+            </div>
             <label htmlFor="doc-title" className="sr-only">Titel</label>
             <textarea
               id="doc-title"
@@ -370,7 +406,23 @@ export function DocumentEditor({ doc, facets }: { doc: EditorDoc; facets: Facets
                   .join(" · ")}
               </p>
             )}
-            <EditorContent editor={editor} />
+            <div className={view === "manuskript" ? "" : "hidden"}>
+              <EditorContent editor={editor} />
+            </div>
+            <div className={view === "gliederung" ? "flex flex-col gap-4" : "hidden"}>
+              <p className="eyebrow -mb-2 hidden print:block">Gliederung</p>
+              {outlineEmpty && (
+                <div className="flex flex-wrap items-center gap-3 rounded-xl border border-dashed border-border px-4 py-3 text-sm text-ink-2 print:hidden">
+                  <span className="flex-1">Hier entsteht deine Gliederung – unabhängig vom Manuskript, z. B. als Stichwortzettel für die Kanzel.</span>
+                  {live.outline.some((i) => i.text) && (
+                    <button type="button" className="btn-secondary min-h-10 text-sm" onClick={seedOutline}>
+                      Überschriften übernehmen
+                    </button>
+                  )}
+                </div>
+              )}
+              <EditorContent editor={outlineEditor} />
+            </div>
           </div>
         </main>
 
@@ -426,6 +478,20 @@ function Field({ id, label, value, list, placeholder, onChange }: { id: string; 
         {list.map((v) => <option key={v} value={v} />)}
       </datalist>
     </div>
+  );
+}
+
+function ViewTab({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={active}
+      onClick={onClick}
+      className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 text-sm ${active ? "bg-accent-soft font-medium text-ink" : "text-ink-2 hover:bg-surface-2 hover:text-ink"}`}
+    >
+      {children}
+    </button>
   );
 }
 

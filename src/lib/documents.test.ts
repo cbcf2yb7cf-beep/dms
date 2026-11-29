@@ -122,4 +122,27 @@ describe("Dokumente", () => {
     expect(copy.status).toBe("entwurf");
     expect(copy.topics).toEqual(["Glaube", "Hoffnung"]);
   });
+
+  it("speichert die eigene Gliederung getrennt, findet sie in der Suche und stellt sie wieder her", () => {
+    const id = createDocument("predigt");
+    const far = Date.now() + 60_000;
+    const gliederung = (t: string): JSONNode => ({ type: "doc", content: [{ type: "orderedList", content: [{ type: "listItem", content: [para(t)] }] }] });
+    saveDocument(id, input({ title: "Mit Gliederung", outline: gliederung("Zuversichtlich glauben") }), far, { manualVersion: true });
+    let doc = getDocument(id)!;
+    expect(doc.outlineText).toBe("Zuversichtlich glauben");
+    expect(doc.plainText).not.toContain("Zuversichtlich");
+    expect(listDocuments({ q: "zuversichtlich" }).items.map((i) => i.id)).toContain(id);
+
+    // Speichern ohne Gliederung (z. B. Assistent) lässt sie stehen.
+    saveDocument(id, input({ title: "Mit Gliederung", summary: "kurz" }), far);
+    expect(getDocument(id)!.outlineText).toBe("Zuversichtlich glauben");
+
+    saveDocument(id, input({ title: "Mit Gliederung", outline: gliederung("Anders") }), far, { manualVersion: true });
+    const first = Math.min(...listVersions(id).map((v) => v.id)); // „Zuversichtlich glauben“
+    restoreVersion(id, first);
+    doc = getDocument(id)!;
+    expect(doc.outlineText).toBe("Zuversichtlich glauben");
+
+    expect(getDocument(duplicateDocument(id))!.outlineText).toBe("Zuversichtlich glauben");
+  });
 });

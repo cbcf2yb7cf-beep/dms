@@ -95,6 +95,8 @@ export type SaveInput = {
   favorite: boolean;
   topics: string[];
   tags: string[];
+  /** Eigene Gliederung. Fehlt sie, bleibt die gespeicherte unverändert. */
+  outline?: JSONNode;
 };
 
 export type SaveResult =
@@ -122,7 +124,7 @@ export function saveDocument(id: string, input: SaveInput, baseUpdatedAt: number
   const words = wordCount(text);
 
   return db().transaction((tx): SaveResult => {
-    const row = tx.select({ updatedAt: documents.updatedAt, deletedAt: documents.deletedAt }).from(documents).where(eq(documents.id, id)).get();
+    const row = tx.select({ updatedAt: documents.updatedAt, deletedAt: documents.deletedAt, outlineJson: documents.outlineJson, outlineText: documents.outlineText }).from(documents).where(eq(documents.id, id)).get();
     if (!row || row.deletedAt) return { ok: false, reason: "missing" };
     if (!opts.force && row.updatedAt.getTime() > baseUpdatedAt) {
       return { ok: false, reason: "conflict", updatedAt: row.updatedAt.getTime() };
@@ -130,6 +132,8 @@ export function saveDocument(id: string, input: SaveInput, baseUpdatedAt: number
     // Zeitstempel muss streng steigen, sonst erkennt der Konfliktschutz zwei Speicherungen
     // in derselben Millisekunde nicht (auf schnellen Rechnern tatsächlich passiert).
     const stamp = new Date(Math.max(now.getTime(), row.updatedAt.getTime() + 1));
+    const outlineJson = input.outline ? JSON.stringify(input.outline) : row.outlineJson;
+    const outlineText = input.outline ? plainText(input.outline) : row.outlineText;
 
     tx.update(documents)
       .set({
@@ -146,6 +150,8 @@ export function saveDocument(id: string, input: SaveInput, baseUpdatedAt: number
         contentJson: json,
         plainText: text,
         wordCount: words,
+        outlineJson,
+        outlineText,
         updatedAt: stamp,
       })
       .where(eq(documents.id, id))
@@ -169,7 +175,7 @@ export function saveDocument(id: string, input: SaveInput, baseUpdatedAt: number
     indexDocument(tx as unknown as Parameters<typeof indexDocument>[0], {
       id,
       title: input.title,
-      plainText: text,
+      plainText: `${text}\n${outlineText}`,
       meta: [input.series, input.occasion, input.place, input.mainRef, input.summary, ...input.topics, ...input.tags],
     });
 
@@ -190,11 +196,11 @@ export function saveDocument(id: string, input: SaveInput, baseUpdatedAt: number
 
     // Version: manuell immer, sonst höchstens alle 5 Minuten und nur bei Änderung.
     const last = tx.select().from(documentVersions).where(eq(documentVersions.documentId, id)).orderBy(desc(documentVersions.createdAt), desc(documentVersions.id)).limit(1).get();
-    const changed = !last || last.contentJson !== json || last.title !== input.title.trim();
+    const changed = !last || last.contentJson !== json || last.outlineJson !== outlineJson || last.title !== input.title.trim();
     const due = !last || now.getTime() - last.createdAt.getTime() >= AUTO_VERSION_EVERY_MS;
     if (opts.manualVersion || (changed && due)) {
       tx.insert(documentVersions)
-        .values({ documentId: id, title: input.title.trim(), contentJson: json, wordCount: words, reason: opts.manualVersion ? "manuell" : "auto", createdAt: now })
+        .values({ documentId: id, title: input.title.trim(), contentJson: json, outlineJson, wordCount: words, reason: opts.manualVersion ? "manuell" : "auto", createdAt: now })
         .run();
       pruneVersions(tx, id);
     }
@@ -259,10 +265,13 @@ export function restoreVersion(documentId: string, versionId: number) {
     tags: doc.tags,
   };
   saveDocument(documentId, base, now, { manualVersion: true, force: true });
-  saveDocument(documentId, { ...base, title: version.title, content: JSON.parse(version.contentJson) as JSONNode }, now, { force: true });
+  // Versionen von vor der Gliederungs-Funktion ('') lassen die aktuelle Gliederung stehen.
+  const outline = version.outlineJson ? (JSON.parse(version.outlineJson) as JSONNode) : undefined;
+  saveDocument(documentId, { ...base, title: version.title, content: JSON.parse(version.contentJson) as JSONNode, outline }, now, { force: true });
+  const current = db().select({ outlineJson: documents.outlineJson }).from(documents).where(eq(documents.id, documentId)).get();
   db()
     .insert(documentVersions)
-    .values({ documentId, title: version.title, contentJson: version.contentJson, wordCount: version.wordCount, reason: "wiederhergestellt", createdAt: new Date() })
+    .values({ documentId, title: version.title, contentJson: version.contentJson, outlineJson: current?.outlineJson ?? "", wordCount: version.wordCount, reason: "wiederhergestellt", createdAt: new Date() })
     .run();
 }
 
@@ -515,6 +524,7 @@ export function duplicateDocument(id: string): string {
       favorite: false,
       topics: doc.topics,
       tags: doc.tags,
+      outline: doc.outlineJson ? (JSON.parse(doc.outlineJson) as JSONNode) : undefined,
     },
     Date.now(),
     { force: true },

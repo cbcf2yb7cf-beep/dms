@@ -72,3 +72,35 @@ export function outline(doc: JSONNode): OutlineItem[] {
 export function isDoc(value: unknown): value is JSONNode {
   return typeof value === "object" && value !== null && (value as JSONNode).type === "doc" && Array.isArray((value as JSONNode).content);
 }
+
+/** Hat das Dokument sichtbaren Inhalt (Text, Bibel-Block mit Stelle …)? */
+export function hasText(doc: JSONNode | null | undefined): boolean {
+  return Boolean(doc && plainText(doc).trim());
+}
+
+/**
+ * Startpunkt für eine eigene Gliederung: die Überschriften des Manuskripts als nummerierte,
+ * eingerückte Liste (Überschrift → 1., Unterüberschrift → darunter eingerückt).
+ */
+export function outlineFromHeadings(doc: JSONNode): JSONNode {
+  const items = outline(doc).filter((i) => i.text);
+  if (!items.length) return EMPTY_DOC;
+  type Item = { text: string; children: Item[] };
+  const root: Item[] = [];
+  const stack: { level: number; list: Item[] }[] = [{ level: 1, list: root }];
+  for (const h of items) {
+    while (stack.length > 1 && stack[stack.length - 1].level >= h.level) stack.pop();
+    const item: Item = { text: h.text, children: [] };
+    stack[stack.length - 1].list.push(item);
+    stack.push({ level: h.level, list: item.children });
+  }
+  const toList = (list: Item[]): JSONNode => ({
+    type: "orderedList",
+    attrs: { start: 1 },
+    content: list.map((i) => ({
+      type: "listItem",
+      content: [{ type: "paragraph", content: [{ type: "text", text: i.text }] }, ...(i.children.length ? [toList(i.children)] : [])],
+    })),
+  });
+  return { type: "doc", content: [toList(root)] };
+}

@@ -21,12 +21,12 @@ export function removeFromIndex(id: string) {
 export function reindexDocuments(ids: string[]) {
   const d = db();
   for (const id of ids) {
-    const r = d.all<{ id: string; title: string; plain_text: string; series: string; occasion: string; place: string; main_ref: string; summary: string }>(
-      sql`SELECT id, title, plain_text, series, occasion, place, main_ref, summary FROM documents WHERE id = ${id}`,
+    const r = d.all<{ id: string; title: string; plain_text: string; series: string; occasion: string; place: string; main_ref: string; summary: string; outline_text: string }>(
+      sql`SELECT id, title, plain_text, outline_text, series, occasion, place, main_ref, summary FROM documents WHERE id = ${id}`,
     )[0];
     if (!r) continue;
     const names = d.all<{ name: string }>(sql`SELECT t.name FROM document_topics dt JOIN topics t ON t.id = dt.topic_id WHERE dt.document_id = ${id} UNION ALL SELECT name FROM document_tags WHERE document_id = ${id}`).map((x) => x.name);
-    indexDocument(d as unknown as Runner, { id, title: r.title, plainText: r.plain_text, meta: [r.series, r.occasion, r.place, r.main_ref, r.summary, ...names] });
+    indexDocument(d as unknown as Runner, { id, title: r.title, plainText: `${r.plain_text}\n${r.outline_text}`, meta: [r.series, r.occasion, r.place, r.main_ref, r.summary, ...names] });
   }
 }
 
@@ -48,8 +48,8 @@ export function rebuildIndexIfNeeded() {
   const docs = d.all<{ n: number }>(sql`SELECT count(*) AS n FROM documents`)[0].n;
   const indexed = d.all<{ n: number }>(sql`SELECT count(*) AS n FROM docs_fts`)[0].n;
   if (docs === indexed) return 0;
-  const rows = d.all<{ id: string; title: string; plain_text: string; series: string; occasion: string; place: string; main_ref: string; summary: string }>(
-    sql`SELECT id, title, plain_text, series, occasion, place, main_ref, summary FROM documents`,
+  const rows = d.all<{ id: string; title: string; plain_text: string; series: string; occasion: string; place: string; main_ref: string; summary: string; outline_text: string }>(
+    sql`SELECT id, title, plain_text, outline_text, series, occasion, place, main_ref, summary FROM documents`,
   );
   const topics = d.all<{ document_id: string; name: string }>(sql`SELECT dt.document_id, t.name FROM document_topics dt JOIN topics t ON t.id = dt.topic_id`);
   const tags = d.all<{ document_id: string; name: string }>(sql`SELECT document_id, name FROM document_tags`);
@@ -58,7 +58,7 @@ export function rebuildIndexIfNeeded() {
   d.transaction((tx) => {
     tx.run(sql`DELETE FROM docs_fts`);
     for (const r of rows) {
-      indexDocument(tx as unknown as Runner, { id: r.id, title: r.title, plainText: r.plain_text, meta: [r.series, r.occasion, r.place, r.main_ref, r.summary, ...(extra.get(r.id) ?? [])] });
+      indexDocument(tx as unknown as Runner, { id: r.id, title: r.title, plainText: `${r.plain_text}\n${r.outline_text}`, meta: [r.series, r.occasion, r.place, r.main_ref, r.summary, ...(extra.get(r.id) ?? [])] });
     }
   });
   console.info(`[suche] Index neu aufgebaut: ${rows.length} Dokumente`);

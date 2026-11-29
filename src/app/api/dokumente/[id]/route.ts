@@ -14,6 +14,7 @@ const bodySchema = z.object({
   input: z.object({
     title: short(300),
     content: z.unknown().refine(isDoc, "Ungültiger Inhalt"),
+    outline: z.unknown().refine(isDoc, "Ungültige Gliederung").optional(),
     type: z.enum(DOC_TYPES),
     status: z.enum(DOC_STATUS),
     heldOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
@@ -47,7 +48,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
   const { id } = await params;
   const { input, baseUpdatedAt, manualVersion } = parsed.data;
-  const result = saveAndReport(id, { ...input, content: input.content as never }, baseUpdatedAt, { manualVersion });
+  const result = saveAndReport(id, { ...input, content: input.content as never, outline: input.outline as never }, baseUpdatedAt, { manualVersion });
   if (!result.ok) {
     return NextResponse.json(result, { status: result.reason === "conflict" ? 409 : 404 });
   }
