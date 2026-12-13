@@ -31,6 +31,8 @@ export default async function DocumentPage({ params }: { params: Promise<{ id: s
         series: doc.series,
         mainRef: doc.mainRef,
         summary: doc.summary,
+        coreMessage: doc.coreMessage,
+        goal: doc.goal,
         favorite: doc.favorite,
         archived: Boolean(doc.archivedAt),
         topics: doc.topics,

@@ -13,7 +13,7 @@ export default defineConfig({
     },
   },
   test: {
-    include: ["src/**/*.test.ts"],
+    include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
     environment: "node",
     env: { DATABASE_PATH: ":memory:" },
     server: { deps: { inline: ["next-auth", "@auth/core"] } },

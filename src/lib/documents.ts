@@ -97,6 +97,9 @@ export type SaveInput = {
   tags: string[];
   /** Eigene Gliederung. Fehlt sie, bleibt die gespeicherte unverändert. */
   outline?: JSONNode;
+  /** Kernsatz und Ziel. Fehlen sie, bleiben die gespeicherten unverändert. */
+  coreMessage?: string;
+  goal?: string;
 };
 
 export type SaveResult =
@@ -146,6 +149,8 @@ export function saveDocument(id: string, input: SaveInput, baseUpdatedAt: number
         series: input.series.trim(),
         mainRef: input.mainRef.trim(),
         summary: input.summary.trim(),
+        ...(input.coreMessage !== undefined && { coreMessage: input.coreMessage.trim() }),
+        ...(input.goal !== undefined && { goal: input.goal.trim() }),
         favorite: input.favorite,
         contentJson: json,
         plainText: text,
@@ -176,7 +181,7 @@ export function saveDocument(id: string, input: SaveInput, baseUpdatedAt: number
       id,
       title: input.title,
       plainText: `${text}\n${outlineText}`,
-      meta: [input.series, input.occasion, input.place, input.mainRef, input.summary, ...input.topics, ...input.tags],
+      meta: [input.series, input.occasion, input.place, input.mainRef, input.summary, input.coreMessage ?? "", input.goal ?? "", ...input.topics, ...input.tags],
     });
 
     // Bibelstellen neu indizieren: Haupttext > Bibel-Block > Fließtext.
@@ -524,6 +529,8 @@ export function duplicateDocument(id: string): string {
       favorite: false,
       topics: doc.topics,
       tags: doc.tags,
+      coreMessage: doc.coreMessage,
+      goal: doc.goal,
       outline: doc.outlineJson ? (JSON.parse(doc.outlineJson) as JSONNode) : undefined,
     },
     Date.now(),

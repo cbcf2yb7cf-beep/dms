@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import {
@@ -24,6 +25,7 @@ import type { DocStatus, DocType } from "@/db/schema";
 import { EMPTY_DOC, hasText, outline as getOutline, outlineFromHeadings, plainText, wordCount, type JSONNode } from "@/lib/content";
 import { STATUS_OPTIONS, TYPE_LABELS, TYPE_OPTIONS } from "@/lib/doc-meta";
 import { formatRef, parseRef } from "@/lib/bible/refs";
+import { headingNumbers, speakingMinutes, totalMinutes } from "@/lib/konzept";
 import { duplicate, toggleArchive, trashDocument } from "@/lib/actions/documents";
 import { presentationFromDocument } from "@/lib/actions/presentations";
 import { TagInput } from "@/components/tag-input";
@@ -44,6 +46,9 @@ export type EditorDoc = {
   series: string;
   mainRef: string;
   summary: string;
+  /** Konzept: Kernsatz und Ziel. */
+  coreMessage: string;
+  goal: string;
   favorite: boolean;
   archived: boolean;
   topics: string[];
@@ -72,10 +77,13 @@ export function DocumentEditor({ doc, facets }: { doc: EditorDoc; facets: Facets
     series: doc.series,
     mainRef: doc.mainRef,
     summary: doc.summary,
+    coreMessage: doc.coreMessage,
+    goal: doc.goal,
     favorite: doc.favorite,
     topics: doc.topics,
     tags: doc.tags,
   }));
+  const router = useRouter();
   const [refs, setRefs] = useState(doc.refs);
   const [state, setState] = useState<SaveState>({ kind: "saved", at: doc.updatedAt });
   const [metaOpen, setMetaOpen] = useState<boolean | null>(null); // null = Standard nach Bildschirmbreite
@@ -240,8 +248,16 @@ export function DocumentEditor({ doc, facets }: { doc: EditorDoc; facets: Facets
     },
   }) ?? { outline: [], words: 0 };
 
-  const outlineEmpty =
-    useEditorState({ editor: outlineEditor, selector: ({ editor: e }) => !e || !hasText(e.getJSON() as JSONNode) }) ?? true;
+  const outlineState = useEditorState({
+    editor: outlineEditor,
+    selector: ({ editor: e }) => {
+      if (!e) return { empty: true, minutes: 0 };
+      const json = e.getJSON() as JSONNode;
+      return { empty: !hasText(json), minutes: totalMinutes(json) };
+    },
+  }) ?? { empty: true, minutes: 0 };
+  const outlineEmpty = outlineState.empty;
+  const numbers = useMemo(() => headingNumbers(live.outline), [live.outline]);
 
   /** Überschriften des Manuskripts als Startpunkt in die (leere) Gliederung übernehmen. */
   const seedOutline = () => {
@@ -289,7 +305,7 @@ export function DocumentEditor({ doc, facets }: { doc: EditorDoc; facets: Facets
           <Link href={`/archiv/${doc.id}/versionen`} className="inline-flex size-11 items-center justify-center rounded-lg text-ink-2 hover:bg-surface-2 hover:text-ink" aria-label="Versionen" title="Versionen">
             <History className="size-5" aria-hidden="true" />
           </Link>
-          <IconButton label="Drucken" onClick={() => void save().then(() => window.print())}>
+          <IconButton label="Drucken / PDF" onClick={() => void save().then((ok) => ok && router.push(`/ausgabe/${doc.id}`))}>
             <Printer className="size-5" aria-hidden="true" />
           </IconButton>
           <form action={presentationFromDocument} ref={(f) => void (forms.current.slides = f)}>
@@ -342,16 +358,17 @@ export function DocumentEditor({ doc, facets }: { doc: EditorDoc; facets: Facets
         <nav aria-label="Überschriften und Bibelstellen" className="hidden w-60 shrink-0 flex-col gap-6 border-r border-border px-5 py-8 lg:flex print:hidden">
           <div className="sticky top-24 flex max-h-[calc(100dvh-8rem)] flex-col gap-6 overflow-y-auto">
             <section className="flex flex-col gap-1">
-              <h2 className="eyebrow mb-2">Überschriften</h2>
+              <h2 className="eyebrow mb-2">Aufbau</h2>
               {live.outline.length === 0 && <p className="text-sm text-muted">Überschriften aus dem Manuskript erscheinen hier.</p>}
               {live.outline.map((item) => (
                 <button
                   key={item.index}
                   type="button"
                   onClick={() => jumpTo(item.index)}
-                  className={`min-h-9 rounded-md px-2 py-1.5 text-left text-sm leading-snug hover:bg-surface-2 ${item.level === 2 ? "font-medium text-ink" : "pl-5 text-ink-2"}`}
+                  className={`flex min-h-9 gap-2.5 rounded-md px-2 py-1.5 text-left text-sm leading-snug hover:bg-surface-2 ${item.level === 2 ? (numbers[item.index] ? "font-medium text-ink" : "text-ink-2") : "pl-8 text-muted"}`}
                 >
-                  {item.text || <span className="text-muted italic">Ohne Text</span>}
+                  {item.level === 2 && <span className="w-6 shrink-0 font-serif font-semibold text-accent">{numbers[item.index] ?? "·"}</span>}
+                  <span>{item.text || <span className="text-muted italic">Ohne Text</span>}</span>
                 </button>
               ))}
             </section>
@@ -365,12 +382,19 @@ export function DocumentEditor({ doc, facets }: { doc: EditorDoc; facets: Facets
                 </Link>
               ))}
             </section>
+            {live.words > 0 && (
+              <p className="text-sm leading-relaxed text-muted">
+                {live.words.toLocaleString("de-DE")} Wörter
+                <br />
+                ca. {speakingMinutes(live.words)} Min. Sprechzeit
+              </p>
+            )}
           </div>
         </nav>
 
         {/* Manuskript */}
         <main className="min-w-0 flex-[999_1_480px] px-5 py-8 sm:px-10 lg:px-14">
-          <div className="mx-auto flex max-w-[720px] flex-col gap-5">
+          <div className="mx-auto flex max-w-[820px] flex-col gap-5">
             <div className="z-10 -mx-2 flex flex-col gap-2 md:sticky md:top-16 bg-bg/95 px-2 py-1 backdrop-blur print:hidden">
               <div role="tablist" aria-label="Ansicht" className="flex w-fit gap-1 rounded-xl border border-border bg-surface p-1">
                 <ViewTab active={view === "manuskript"} onClick={() => setView("manuskript")}>
@@ -380,49 +404,74 @@ export function DocumentEditor({ doc, facets }: { doc: EditorDoc; facets: Facets
                   <ListTree className="size-4" aria-hidden="true" /> Gliederung
                   {!outlineEmpty && <span className="size-1.5 rounded-full bg-accent" aria-hidden="true" />}
                 </ViewTab>
+                {view === "gliederung" && outlineState.minutes > 0 && (
+                  <span className="ml-2 self-center text-sm text-muted">gesamt ca. {outlineState.minutes} Min.</span>
+                )}
               </div>
               {view === "manuskript" ? editor && <Toolbar key="m" editor={editor} /> : outlineEditor && <Toolbar key="g" editor={outlineEditor} />}
             </div>
-            <label htmlFor="doc-title" className="sr-only">Titel</label>
-            <textarea
-              id="doc-title"
-              ref={titleRef}
-              value={meta.title}
-              rows={1}
-              placeholder="Titel"
-              onChange={(e) => updateMeta("title", e.target.value.replace(/\n/g, ""))}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  editor?.commands.focus("start");
-                }
-              }}
-              className="resize-none overflow-hidden bg-transparent font-serif text-4xl leading-tight font-semibold tracking-tight outline-none placeholder:text-muted sm:text-[44px]"
-            />
-            {(meta.mainRef || meta.heldOn) && (
-              <p className="-mt-2 text-[15px] text-muted">
-                {[mainParsed ? formatRef(mainParsed, "name") : meta.mainRef, meta.heldOn && new Date(`${meta.heldOn}T12:00:00`).toLocaleDateString("de-DE", { dateStyle: "long" }), meta.place]
-                  .filter(Boolean)
-                  .join(" · ")}
+            <article className="paper px-6 pt-10 pb-6 sm:px-14 sm:pt-14">
+              <p className="text-xs font-semibold tracking-[0.12em] text-accent uppercase">
+                {[TYPE_LABELS[meta.type], meta.heldOn && new Date(`${meta.heldOn}T12:00:00`).toLocaleDateString("de-DE", { dateStyle: "long" }), meta.place].filter(Boolean).join(" · ")}
               </p>
-            )}
-            <div className={view === "manuskript" ? "" : "hidden"}>
-              <EditorContent editor={editor} />
-            </div>
-            <div className={view === "gliederung" ? "flex flex-col gap-4" : "hidden"}>
-              <p className="eyebrow -mb-2 hidden print:block">Gliederung</p>
-              {outlineEmpty && (
-                <div className="flex flex-wrap items-center gap-3 rounded-xl border border-dashed border-border px-4 py-3 text-sm text-ink-2 print:hidden">
-                  <span className="flex-1">Hier entsteht deine Gliederung – unabhängig vom Manuskript, z. B. als Stichwortzettel für die Kanzel.</span>
-                  {live.outline.some((i) => i.text) && (
-                    <button type="button" className="btn-secondary min-h-10 text-sm" onClick={seedOutline}>
-                      Überschriften übernehmen
-                    </button>
-                  )}
-                </div>
+              <label htmlFor="doc-title" className="sr-only">Titel</label>
+              <textarea
+                id="doc-title"
+                ref={titleRef}
+                value={meta.title}
+                rows={1}
+                placeholder="Titel"
+                onChange={(e) => updateMeta("title", e.target.value.replace(/\n/g, ""))}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    (view === "manuskript" ? editor : outlineEditor)?.commands.focus("start");
+                  }
+                }}
+                className="mt-3 w-full resize-none overflow-hidden bg-transparent font-serif text-4xl leading-tight font-semibold tracking-tight text-balance outline-none placeholder:text-muted sm:text-[44px]"
+              />
+              {(meta.mainRef || meta.series || meta.occasion) && (
+                <p className="mt-3 flex items-center gap-3.5 text-[15px] text-muted">
+                  <span className="h-0.5 w-10 shrink-0 bg-accent" aria-hidden="true" />
+                  {[mainParsed ? formatRef(mainParsed, "name") : meta.mainRef, meta.series && `Reihe ${meta.series}`, meta.occasion].filter(Boolean).join(" · ")}
+                </p>
               )}
-              <EditorContent editor={outlineEditor} />
-            </div>
+              <div className={view === "manuskript" ? "mt-9" : "hidden"}>
+                <EditorContent editor={editor} />
+              </div>
+              <div className={view === "gliederung" ? "mt-8 flex flex-col gap-6" : "hidden"}>
+                <div className="grid gap-x-5 gap-y-3 border-y border-border py-5 sm:grid-cols-[110px_minmax(0,1fr)]">
+                  <label htmlFor="m-core" className="eyebrow pt-1.5">Kernsatz</label>
+                  <textarea
+                    id="m-core"
+                    value={meta.coreMessage}
+                    rows={2}
+                    placeholder="Worum geht es in einem Satz?"
+                    onChange={(e) => updateMeta("coreMessage", e.target.value.replace(/\n/g, " "))}
+                    className="w-full resize-none bg-transparent font-serif text-[21px] leading-snug italic outline-none placeholder:text-muted"
+                  />
+                  <label htmlFor="m-goal" className="eyebrow pt-1">Ziel</label>
+                  <input
+                    id="m-goal"
+                    value={meta.goal}
+                    placeholder="Was sollen die Hörer mitnehmen?"
+                    onChange={(e) => updateMeta("goal", e.target.value)}
+                    className="w-full bg-transparent text-[15px] text-ink-2 outline-none placeholder:text-muted"
+                  />
+                </div>
+                {outlineEmpty && (
+                  <div className="flex flex-wrap items-center gap-3 rounded-xl border border-dashed border-border px-4 py-3 text-sm text-ink-2">
+                    <span className="flex-1">Hier entsteht deine Gliederung – unabhängig vom Manuskript, z. B. als Stichwortzettel für die Kanzel. Tipp: „(6 Min.)“ am Ende eines Hauptpunkts zeigt die geplante Zeit.</span>
+                    {live.outline.some((i) => i.text) && (
+                      <button type="button" className="btn-secondary min-h-10 text-sm" onClick={seedOutline}>
+                        Überschriften übernehmen
+                      </button>
+                    )}
+                  </div>
+                )}
+                <EditorContent editor={outlineEditor} />
+              </div>
+            </article>
           </div>
         </main>
 

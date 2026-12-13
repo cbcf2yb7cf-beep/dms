@@ -1,8 +1,12 @@
-import { mergeAttributes, Node, type CommandProps } from "@tiptap/core";
-import { TextSelection } from "@tiptap/pm/state";
+import { Extension, mergeAttributes, Node, type CommandProps } from "@tiptap/core";
+import { Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
+import type { Node as PMNode } from "@tiptap/pm/model";
+import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import StarterKit from "@tiptap/starter-kit";
 import Highlight from "@tiptap/extension-highlight";
 import { Placeholder } from "@tiptap/extensions";
+import { findRefSpans } from "@/lib/bible/refs";
+import { headingNumbers, minutesIn } from "@/lib/konzept";
 
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
@@ -96,6 +100,74 @@ export const Note = Node.create({
   },
 });
 
+/** Hauptüberschriften bekommen römische Ziffern (I, II …) – nur Anzeige, nicht im Text gespeichert. */
+const HeadingNumbers = Extension.create({
+  name: "headingNumbers",
+  addProseMirrorPlugins() {
+    const key = new PluginKey<DecorationSet>("headingNumbers");
+    const build = (doc: PMNode) => {
+      const heads: { pos: number; size: number; level: number; text: string }[] = [];
+      doc.descendants((node, pos) => {
+        if (node.type.name === "heading") heads.push({ pos, size: node.nodeSize, level: Number(node.attrs.level), text: node.textContent });
+        return node.type.name !== "heading";
+      });
+      const nums = headingNumbers(heads);
+      return DecorationSet.create(
+        doc,
+        heads.flatMap((h, i) => (nums[i] ? [Decoration.node(h.pos, h.pos + h.size, { "data-num": nums[i]!, class: "has-num" })] : [])),
+      );
+    };
+    return [
+      new Plugin({
+        key,
+        state: { init: (_, state) => build(state.doc), apply: (tr, old) => (tr.docChanged ? build(tr.doc) : old) },
+        props: { decorations: (state) => key.getState(state) ?? null },
+      }),
+    ];
+  },
+});
+
+/** Gliederung: Bibelstellen als Marken, Minutenangaben am Zeilenende als Zeit-Marke. */
+const OutlineMarks = Extension.create({
+  name: "outlineMarks",
+  addProseMirrorPlugins() {
+    const key = new PluginKey<DecorationSet>("outlineMarks");
+    const build = (doc: PMNode) => {
+      const decos: Decoration[] = [];
+      doc.descendants((node, pos) => {
+        if (!node.isTextblock) return true;
+        // Text des Absatzes mit Position je Zeichen (Zeilenumbrüche u. Ä. zählen nicht mit).
+        let text = "";
+        const at: number[] = [];
+        node.forEach((child, offset) => {
+          if (!child.isText) return;
+          for (let i = 0; i < child.text!.length; i++) at.push(pos + 1 + offset + i);
+          text += child.text;
+        });
+        if (!text) return false;
+        const range = (from: number, to: number, cls: string) => {
+          if (to > from) decos.push(Decoration.inline(at[from], at[to - 1] + 1, { class: cls }));
+        };
+        const min = minutesIn(text);
+        if (min) {
+          const start = min.index + (text.slice(min.index).length - text.slice(min.index).trimStart().length);
+          range(start, text.trimEnd().length, "minutes-tag");
+        }
+        for (const span of findRefSpans(text)) if (!min || span.end <= min.index) range(span.start, span.end, "ref-pill");
+        return false;
+      });
+      return DecorationSet.create(doc, decos);
+    };
+    return [
+      new Plugin({
+        key,
+        state: { init: (_, state) => build(state.doc), apply: (tr, old) => (tr.docChanged ? build(tr.doc) : old) },
+        props: { decorations: (state) => key.getState(state) ?? null },
+      }),
+    ];
+  },
+});
+
 function makeExtensions(placeholder: string) {
   return [
     StarterKit.configure({
@@ -113,7 +185,10 @@ function makeExtensions(placeholder: string) {
   ];
 }
 
-export const extensions = makeExtensions("Schreiben … (Überschriften erscheinen links)");
+export const extensions = [...makeExtensions("Schreiben … (Überschriften erscheinen links)"), HeadingNumbers];
 
 /** Eigene Gliederung: gleiche Bausteine wie das Manuskript, anderer Hinweistext. */
-export const outlineExtensions = makeExtensions("Gliederung … „1. “ startet eine nummerierte Liste, Tab rückt ein, ⇧Tab zurück");
+export const outlineExtensions = [
+  ...makeExtensions("Gliederung … „1. “ startet eine Liste, Tab rückt ein, „(6 Min.)“ am Ende = Zeitangabe"),
+  OutlineMarks,
+];

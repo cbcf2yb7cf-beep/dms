@@ -45,6 +45,9 @@ export const documents = sqliteTable("documents", {
   series: text("series").notNull().default(""),
   mainRef: text("main_ref").notNull().default(""),
   summary: text("summary").notNull().default(""),
+  /** Konzept: Kernsatz und Ziel der Predigt. */
+  coreMessage: text("core_message").notNull().default(""),
+  goal: text("goal").notNull().default(""),
   contentJson: text("content_json").notNull(),
   plainText: text("plain_text").notNull().default(""),
   /** Eigene Gliederung (Tiptap-JSON), '' = keine. */

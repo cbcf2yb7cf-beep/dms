@@ -23,6 +23,8 @@ const bodySchema = z.object({
     series: short(200),
     mainRef: short(300),
     summary: short(4000),
+    coreMessage: short(1000).optional(),
+    goal: short(1000).optional(),
     favorite: z.boolean(),
     topics: z.array(short(80)).max(50),
     tags: z.array(short(80)).max(50),

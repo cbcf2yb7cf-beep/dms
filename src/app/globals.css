@@ -109,6 +109,13 @@ body {
   @apply text-xs font-semibold tracking-[0.08em] text-muted uppercase;
 }
 
+/* ── Papierblatt im Editor ─────────────────────────────────────────────── */
+@utility paper {
+  @apply rounded-md bg-surface;
+  box-shadow: 0 1px 2px rgb(42 37 32 / 0.06), 0 12px 40px rgb(42 37 32 / 0.08);
+}
+.dark .paper { box-shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 12px 40px rgb(0 0 0 / 0.35); }
+
 /* ── Manuskript im Editor (und Druck) ───────────────────────────────────── */
 .manuscript {
   font-family: var(--font-serif);
@@ -116,57 +123,81 @@ body {
   line-height: 1.7;
   color: var(--ink);
   outline: none;
+  text-wrap: pretty;
 }
 .manuscript > * + * { margin-top: 0.9em; }
-.manuscript h2 { font-size: 1.55em; font-weight: 600; line-height: 1.25; margin-top: 1.6em; }
-.manuscript h3 { font-size: 1.25em; font-weight: 600; line-height: 1.3; margin-top: 1.4em; }
-.manuscript h4 { font-size: 1.05em; font-weight: 600; margin-top: 1.2em; }
+/* Initiale am Anfang */
+.manuscript:not(.outline-doc) > p:first-child::first-letter {
+  float: left;
+  font-size: 3.3em;
+  line-height: 0.9;
+  font-weight: 600;
+  padding: 0.08em 0.12em 0 0;
+  color: var(--accent);
+}
+.manuscript h2 { font-size: 1.45em; font-weight: 600; line-height: 1.25; margin-top: 1.8em; letter-spacing: -0.005em; text-wrap: balance; }
+.manuscript h3 { font-size: 1.2em; font-weight: 600; line-height: 1.3; margin-top: 1.4em; }
+.manuscript h4 { font-size: 1.02em; font-weight: 600; margin-top: 1.2em; font-style: italic; }
+.manuscript > h2:first-child, .manuscript > h3:first-child { margin-top: 0; }
+/* Römische Ziffer vor Hauptpunkten (data-num kommt aus dem Editor bzw. dem Druck) */
+.manuscript h2[data-num]::before {
+  content: attr(data-num);
+  display: inline-block;
+  min-width: 1.6em;
+  margin-right: 0.35em;
+  font-size: 0.68em;
+  letter-spacing: 0.04em;
+  color: var(--accent);
+  vertical-align: 0.12em;
+}
 .manuscript ul { list-style: disc; padding-left: 1.4em; }
 .manuscript ol { list-style: decimal; padding-left: 1.4em; }
 .manuscript li + li { margin-top: 0.25em; }
 .manuscript li > p { margin: 0; }
-/* Eigene Gliederung: 1. → a. → i. */
-.outline-doc ol ol { list-style: lower-alpha; }
-.outline-doc ol ol ol { list-style: lower-roman; }
-.outline-doc li > ol, .outline-doc li > ul { margin-top: 0.25em; }
-.outline-doc > ol > li + li { margin-top: 0.6em; }
+.manuscript li::marker { color: var(--accent); }
 .manuscript a { color: var(--accent); text-decoration: underline; }
-.manuscript mark { background: var(--accent-soft); color: inherit; border-radius: 3px; padding: 0 2px; }
-.manuscript hr { border: 0; border-top: 1px solid var(--border-strong); margin: 2em 0; }
+.manuscript mark { background: var(--accent-soft); color: inherit; border-radius: 3px; padding: 0 3px; }
+.manuscript hr { border: 0; margin: 2.2em 0; text-align: center; overflow: visible; height: 1em; }
+.manuscript hr::after { content: "· · ·"; color: var(--accent); letter-spacing: 0.6em; font-size: 0.9em; }
 .manuscript blockquote {
-  border-left: 3px solid var(--border-strong);
-  padding-left: 1em;
+  margin-left: 0;
+  padding: 0 1.4em;
   color: var(--ink-2);
   font-style: italic;
 }
 .manuscript .bible-block {
-  background: var(--surface-2);
+  position: relative;
+  background: color-mix(in srgb, var(--surface-2) 55%, var(--surface));
   border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 0.9em 1.2em 0.8em;
+  border-radius: 14px;
+  padding: 1em 1.4em 1em;
+  font-size: 1.06em;
+  line-height: 1.6;
   font-style: italic;
 }
 .manuscript .bible-block::before {
-  content: "Bibelstelle · " attr(data-reference);
+  content: attr(data-reference);
   display: block;
   font-family: var(--font-sans);
   font-style: normal;
   font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--accent);
-  margin-bottom: 0.4em;
+  margin-bottom: 0.5em;
+  padding-right: 9em;
 }
+.manuscript .bible-block[data-reference=""]::before { content: "Bibelstelle"; }
 .manuscript .bible-block::after {
   content: attr(data-translation);
-  display: block;
+  position: absolute;
+  top: 1.15em;
+  right: 1.4em;
   font-family: var(--font-sans);
   font-style: normal;
   font-size: 12px;
   color: var(--muted);
-  text-align: right;
-  margin-top: 0.3em;
 }
 .manuscript .bible-block > p + p, .manuscript .note-block > p + p { margin-top: 0.5em; }
 .manuscript .note-block {
@@ -179,14 +210,14 @@ body {
   color: var(--ink-2);
 }
 .manuscript .note-block::before {
-  content: "Notiz";
+  content: "Notiz · wird nicht vorgelesen";
   display: block;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--muted);
-  margin-bottom: 0.2em;
+  color: var(--accent);
+  margin-bottom: 0.25em;
 }
 .manuscript p.is-empty::before, .manuscript h2.is-empty::before, .manuscript h3.is-empty::before {
   content: attr(data-placeholder);
@@ -197,8 +228,87 @@ body {
   pointer-events: none;
 }
 
+/* ── Gliederung als Konzept-Blatt: I. → 1. → a. ─────────────────────────── */
+.outline-doc { font-size: 17px; line-height: 1.55; }
+.outline-doc > p, .outline-doc > h2, .outline-doc > h3 { color: var(--ink-2); }
+.outline-doc > ol { list-style: upper-roman; padding-left: 2.8em; }
+.outline-doc > ol > li { padding: 0.7em 0 0.8em; border-top: 1px solid var(--surface-2); }
+.outline-doc > ol > li + li { margin-top: 0; }
+.outline-doc > ol > li::marker { font-weight: 600; font-size: 1.35em; color: var(--accent); }
+.outline-doc > ol > li > p:first-child { font-size: 1.3em; font-weight: 600; line-height: 1.3; }
+.outline-doc > ul > li > p:first-child { font-weight: 600; }
+.outline-doc li > ol, .outline-doc li > ul {
+  margin-top: 0.45em;
+  margin-left: 0.15em;
+  padding-left: 1.5em;
+  border-left: 2px solid var(--border);
+  font-family: var(--font-sans);
+  font-size: 15.5px;
+}
+.outline-doc li > ol { list-style: decimal; }
+.outline-doc li li > ol { list-style: lower-alpha; }
+.outline-doc li li li > ol { list-style: lower-roman; }
+.outline-doc li > ul { list-style: "– "; }
+.outline-doc li li::marker { color: var(--muted); }
+.outline-doc .ref-pill {
+  font-family: var(--font-sans);
+  font-size: 0.78em;
+  font-weight: 600;
+  white-space: nowrap;
+  padding: 0.12em 0.55em;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  vertical-align: 0.08em;
+}
+.outline-doc .minutes-tag {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--muted);
+  padding: 0.1em 0.5em;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  margin-left: 0.25em;
+}
+
+/* ── Druck & PDF (Ausgabe) ─────────────────────────────────────────────── */
+.print-doc {
+  --ink: #1f1b17;
+  --ink-2: #3d3730;
+  --muted: #5f574d;
+  --accent: #7a5c17;
+  --accent-soft: #f3ecdc;
+  --border: #d8cfbd;
+  --surface-2: #e9e2d3;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+.print-doc .manuscript { font-size: var(--print-size, 12pt); line-height: var(--print-leading, 1.6); }
+.print-doc .manuscript .bible-block {
+  background: none;
+  border: 0;
+  border-top: 1px solid #c9b98f;
+  border-bottom: 1px solid #c9b98f;
+  border-radius: 0;
+  padding: 0.7em 1.6em 0.8em;
+  break-inside: avoid;
+}
+.print-doc .manuscript .bible-block::before { font-size: 8pt; padding-right: 0; }
+.print-doc .manuscript .bible-block::after { font-size: 8pt; top: 0.9em; right: 0; }
+.print-doc .manuscript .note-block { font-size: 0.8em; background: var(--accent-soft); break-inside: avoid; }
+.print-doc .manuscript .note-block::before { content: "Notiz"; }
+.print-doc .manuscript h2, .print-doc .manuscript h3 { break-after: avoid; }
+.print-doc:not(.with-notes) .manuscript .note-block { display: none; }
+.print-doc .outline-doc .minutes-tag { font-size: 0.75em; }
+.print-doc .outline-doc li > ol, .print-doc .outline-doc li > ul { font-size: 0.9em; }
+
 @media print {
   body { background: #fff; color: #000; }
   .manuscript { font-size: 12pt; }
   .manuscript .note-block { display: none; }
+  .print-doc.with-notes .manuscript .note-block { display: block; }
 }
